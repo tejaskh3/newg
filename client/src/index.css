@@ -467,7 +467,10 @@ footer.credits {
   top: 0;
   height: 100vh;
   height: 100dvh;
-  overflow: hidden;
+  /* no overflow:hidden here — combined with position:sticky on the same
+     element, WebKit has a long-standing bug where it never releases and
+     behaves like position:fixed forever. Badges are frustum-clamped in
+     LogoScatter.tsx, so clipping isn't needed anyway. */
   display: flex;
   align-items: center;
   justify-content: center;
