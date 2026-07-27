@@ -458,6 +458,7 @@ footer.credits {
 
 .landing-hero {
   height: 210vh;
+  height: 210dvh;
   position: relative;
 }
 
@@ -465,6 +466,7 @@ footer.credits {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   display: flex;
   align-items: center;
