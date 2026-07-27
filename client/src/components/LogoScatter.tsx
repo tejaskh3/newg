@@ -79,37 +79,29 @@ function Badges({ progressRef }: { progressRef: React.RefObject<number> }) {
         Math.sin(angle * 1.3) * 1.6,
         Math.sin(angle) * rz - 1,
       );
-      const dir = new THREE.Vector3(Math.cos(angle), (Math.random() - 0.5) * 0.8, Math.sin(angle) * 0.4).normalize();
+      // scatter direction is randomized, not purely radial — otherwise every
+      // badge flies the same way and the whole ring clears the frame at once
+      const theta = Math.random() * Math.PI * 2;
+      const dir = new THREE.Vector3(Math.cos(theta), (Math.random() - 0.5) * 1.4, Math.sin(theta) * 0.5).normalize();
       return {
         ring,
         scatterDir: dir,
-        scatterDist: 3.2 + Math.random() * 2.2,
+        scatterDist: 1.6 + Math.random() * 1.8,
         spin: (Math.random() - 0.5) * 3.5,
         bob: Math.random() * Math.PI * 2,
       };
     });
   }, []);
 
-  const logged = useRef(false);
   useFrame((state, delta) => {
     const p = progressRef.current ?? 0;
     const eased = p * p * (3 - 2 * p);
-    if (!logged.current) {
-      logged.current = true;
-      console.log(
-        'DEBUG ' +
-          JSON.stringify({
-            rings: rigs.map((r) => r.ring.toArray()),
-            cam: state.camera.position.toArray(),
-            fov: (state.camera as THREE.PerspectiveCamera).fov,
-            size: state.size,
-          }),
-      );
-    }
     if (group.current) {
       group.current.rotation.y += delta * 0.15 * (1 - eased);
     }
     const t = state.clock.elapsedTime;
+    const cam = state.camera as THREE.PerspectiveCamera;
+    const fovRad = (cam.fov * Math.PI) / 180;
     sprites.current.forEach((sprite, i) => {
       if (!sprite) return;
       const rig = rigs[i];
@@ -117,20 +109,26 @@ function Badges({ progressRef }: { progressRef: React.RefObject<number> }) {
       idlePos.y += Math.sin(t * 0.6 + rig.bob) * 0.15;
       const scattered = rig.ring.clone().addScaledVector(rig.scatterDir, rig.scatterDist);
       sprite.position.lerpVectors(idlePos, scattered, eased);
+
+      // hard safety clamp: whatever the scatter math does, keep every badge
+      // inside the camera frustum (with margin) so scrolling never reveals
+      // a dead empty stretch before the next section arrives
+      const depth = cam.position.z - sprite.position.z;
+      const halfH = depth * Math.tan(fovRad / 2) * 0.8;
+      const halfW = halfH * cam.aspect;
+      sprite.position.x = THREE.MathUtils.clamp(sprite.position.x, -halfW, halfW);
+      sprite.position.y = THREE.MathUtils.clamp(sprite.position.y, -halfH, halfH);
+
       const mat = sprite.material as THREE.SpriteMaterial;
       mat.rotation = eased * rig.spin;
       const scale = 1.05 + eased * 0.25;
       sprite.scale.set(scale * ASPECT, scale, 1);
-      mat.opacity = 1 - eased * 0.55;
+      mat.opacity = 1 - eased * 0.4;
     });
   });
 
   return (
     <group ref={group}>
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[2, 2, 2]} />
-        <meshBasicMaterial color="magenta" />
-      </mesh>
       {BADGES.map((_, i) => (
         <sprite
           key={i}

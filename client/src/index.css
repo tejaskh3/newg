@@ -447,10 +447,6 @@ footer.credits {
 
 /* ================= LANDING PAGE ================= */
 
-.landing {
-  overflow-x: hidden;
-}
-
 .btn--big {
   font-size: 1.05rem;
   padding: 16px 26px;
