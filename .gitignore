@@ -1,0 +1,15 @@
+node_modules/
+dist/
+out/
+*.tsbuildinfo
+
+.env
+.env.local
+
+# SQLite dev database
+prisma/*.db
+prisma/*.db-journal
+*.db
+*.db-journal
+
+.DS_Store

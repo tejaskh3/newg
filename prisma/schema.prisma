@@ -1,0 +1,146 @@
+// Personal news digest — schema.
+//
+// Local dev runs on SQLite so the whole thing works tonight with zero
+// external services. Moving to Postgres later is: change `provider` to
+// "postgresql", point DATABASE_URL at Railway, re-run `prisma db push`.
+// Nothing below uses a SQLite-only feature.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// A place we pull from. Leaning is assigned per-outlet from a static map
+/// (AllSides-style), never inferred by the LLM from article content.
+model Source {
+  id      String @id @default(cuid())
+  slug    String @unique
+  name    String
+  /// news | youtube | reddit
+  kind    String
+  /// left | right | center | other
+  leaning String
+  country String @default("IN")
+
+  /// news: RSS feed URL
+  feedUrl   String?
+  /// youtube: UC... channel id
+  channelId String?
+  /// reddit: subreddit name without r/
+  subreddit String?
+
+  active Boolean @default(true)
+  items  Item[]
+
+  @@index([kind, active])
+}
+
+/// One fetched atom: an article, a video (+transcript), or a reddit thread
+/// (+top comments). `fullText` is the enriched body used for summarisation.
+model Item {
+  id          String   @id @default(cuid())
+  sourceId    String
+  source      Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// stable id from the upstream (guid / videoId / t3_xxx)
+  externalId  String
+  url         String
+  title       String
+  author      String?
+  publishedAt DateTime
+  /// RSS snippet or video description — always present, cheap
+  summary     String?
+  /// readability extract / caption track / comment digest — may be null if enrichment failed
+  fullText    String?
+  /// engagement signal where available (reddit score, youtube views)
+  score       Int?
+  fetchedAt   DateTime @default(now())
+
+  topics TopicItem[]
+
+  @@unique([sourceId, externalId])
+  @@index([publishedAt])
+}
+
+/// One night's run.
+model Digest {
+  id        String   @id @default(cuid())
+  /// YYYY-MM-DD in Asia/Kolkata
+  date      String   @unique
+  /// pending | ok | failed
+  status    String   @default("pending")
+  error     String?
+  /// counts + timings from the run, for debugging
+  stats     String?
+  createdAt DateTime @default(now())
+
+  topics Topic[]
+}
+
+/// A clustered event within a digest. Ranked 1..N by "what a citizen should know".
+model Topic {
+  id       String @id @default(cuid())
+  digestId String
+  digest   Digest @relation(fields: [digestId], references: [id], onDelete: Cascade)
+
+  rank    Int
+  title   String
+  oneLine String
+
+  /// The shared factual core everyone agrees on. Deliberately NOT the
+  /// headline output — it sits alongside the framings, not in place of them.
+  neutralSummary String
+  whyItMatters   String
+
+  /// What r/india et al. are actually arguing about. Null when no reddit
+  /// coverage clustered into this topic.
+  publicSentiment String?
+
+  /// Points of factual (not interpretive) disagreement between outlets.
+  disputedFacts String?
+
+  framings Framing[]
+  items    TopicItem[]
+
+  @@unique([digestId, rank])
+}
+
+/// How one political leaning is covering this event.
+///
+/// Field names here are load-bearing: they force "here is how this side
+/// reasons" rather than a quote-battle. Bail et al. (2018) found adversarial
+/// exposure to opposing views can *increase* polarisation; reasoning-first
+/// framing is the mitigation.
+model Framing {
+  id      String @id @default(cuid())
+  topicId String
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  /// left | right | center | other
+  leaning String
+
+  /// The underlying logic — what premise makes this reading coherent?
+  reasoning String
+  /// JSON string[] — facts/angles this side foregrounds
+  emphasis  String
+  /// JSON string[] — facts the other side foregrounds that this side skips
+  omissions String
+  /// The strongest version of this side's case, stated fairly
+  steelman  String
+
+  sourceCount Int @default(0)
+
+  @@unique([topicId, leaning])
+}
+
+model TopicItem {
+  topicId String
+  itemId  String
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  item    Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([topicId, itemId])
+}
